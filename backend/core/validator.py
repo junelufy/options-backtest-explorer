@@ -38,8 +38,7 @@ def validate_mapping(df: pd.DataFrame, mapping: ColumnMapping, symbol: str = Non
     warning_count = 0
     error_count = 0
 
-    col_set = set(df.columns.tolist())
-    stripped_cols = {c.strip(): c for c in df.columns}
+    df = df.copy()
     df.columns = [c.strip() for c in df.columns]
     col_set = set(df.columns.tolist())
 
@@ -150,7 +149,14 @@ def validate_mapping(df: pd.DataFrame, mapping: ColumnMapping, symbol: str = Non
             message=f"Showing first {max_issues} issues. {truncated_count} additional issues truncated."
         ))
 
+    pricing_missing = warning_count
+    pricing_ratio = pricing_missing / total_rows if total_rows > 0 else 0
     is_ready = error_count == 0 and valid_count > 0
+    if pricing_ratio > 0.5 and is_ready:
+        issues.append(ValidationIssue(
+            rowIndex=-1, field="pricing", severity="warning",
+            message=f"Over {pricing_ratio:.0%} of rows have missing bid/ask data. Backtest results may be unreliable."
+        ))
 
     return ValidationResponse(
         totalRows=total_rows,

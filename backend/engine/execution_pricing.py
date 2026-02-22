@@ -1,5 +1,6 @@
 from typing import Optional
 
+
 def get_fill_price(
     bid: Optional[float],
     ask: Optional[float],
@@ -16,7 +17,10 @@ def get_fill_price(
         if fill_method == "Mid":
             price = mid
         elif fill_method == "BidAskRealistic":
-            price = ask if side == "buy" else bid
+            if side == "buy":
+                price = ask + slippage
+            else:
+                price = bid - slippage
         elif fill_method == "MidSlippage":
             if side == "buy":
                 price = mid + slippage
@@ -27,10 +31,10 @@ def get_fill_price(
 
         return round(max(price, 0.0), 4)
 
-    if ask is not None and ask > 0:
-        return round(ask if side == "buy" else ask, 4)
-    if bid is not None and bid > 0:
-        return round(bid if side == "sell" else bid, 4)
+    if side == "buy" and ask is not None and ask > 0:
+        return round(ask + slippage, 4)
+    if side == "sell" and bid is not None and bid > 0:
+        return round(max(bid - slippage, 0.0), 4)
 
     return None
 
@@ -62,7 +66,9 @@ def get_straddle_exit_value(
 
 
 def spread_warning(bid: Optional[float], ask: Optional[float], threshold_pct: float = 0.10) -> Optional[str]:
-    if bid is None or ask is None or bid <= 0:
+    if bid is None or ask is None:
+        return None
+    if bid <= 0 and ask <= 0:
         return None
     mid = (bid + ask) / 2.0
     if mid <= 0:

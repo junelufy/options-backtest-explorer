@@ -10,11 +10,14 @@ def compute_summary(trades: List[TradeRecord]) -> BacktestSummary:
             maxDrawdown=0.0, avgHoldingDays=0.0
         )
 
-    pnls = [t.pnl for t in trades if t.pnl is not None]
-    costs = [t.entryCost for t in trades if t.entryCost > 0]
+    closed_trades = [t for t in trades if t.pnl is not None]
+    open_trades = [t for t in trades if t.pnl is None]
 
-    net_pnl = sum(pnls)
-    total_cost = sum(costs) if costs else 1.0
+    pnls = [t.pnl for t in closed_trades]
+    closed_costs = [t.entryCost for t in closed_trades if t.entryCost > 0]
+
+    net_pnl = sum(pnls) if pnls else 0.0
+    total_cost = sum(closed_costs) if closed_costs else 1.0
     total_return_pct = round((net_pnl / total_cost) * 100, 2) if total_cost > 0 else 0.0
 
     wins = [p for p in pnls if p > 0]
@@ -24,18 +27,20 @@ def compute_summary(trades: List[TradeRecord]) -> BacktestSummary:
     avg_loss = round(sum(losses) / len(losses), 2) if losses else 0.0
 
     holding_days = []
-    for t in trades:
-        if t.entryDte is not None and t.exitTimestamp is not None:
+    for t in closed_trades:
+        if t.exitTimestamp:
             try:
                 from datetime import datetime
-                entry_dt = datetime.fromisoformat(t.entryTimestamp.replace("Z", "+00:00")) if "T" in t.entryTimestamp else datetime.strptime(t.entryTimestamp, "%Y-%m-%d %H:%M")
-                exit_dt = datetime.fromisoformat(t.exitTimestamp.replace("Z", "+00:00")) if "T" in t.exitTimestamp else datetime.strptime(t.exitTimestamp, "%Y-%m-%d %H:%M")
-                holding_days.append((exit_dt - entry_dt).days)
+                entry_dt = _parse_dt(t.entryTimestamp)
+                exit_dt = _parse_dt(t.exitTimestamp)
+                if entry_dt and exit_dt:
+                    holding_days.append((exit_dt - entry_dt).days)
             except Exception:
                 pass
     avg_holding = round(sum(holding_days) / len(holding_days), 1) if holding_days else 0.0
 
-    max_dd = _compute_max_drawdown(pnls)
+    equity_curve = build_equity_curve(trades)
+    max_dd = _compute_max_drawdown_from_curve(equity_curve)
 
     return BacktestSummary(
         netPnl=round(net_pnl, 2),
@@ -49,17 +54,25 @@ def compute_summary(trades: List[TradeRecord]) -> BacktestSummary:
     )
 
 
-def _compute_max_drawdown(pnls: List[float]) -> float:
-    if not pnls:
+def _parse_dt(s: str):
+    from datetime import datetime
+    for fmt in ["%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"]:
+        try:
+            return datetime.strptime(s, fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def _compute_max_drawdown_from_curve(curve: List[EquityPoint]) -> float:
+    if len(curve) < 2:
         return 0.0
-    cumulative = 0.0
-    peak = 0.0
+    peak = curve[0].equity
     max_dd = 0.0
-    for p in pnls:
-        cumulative += p
-        if cumulative > peak:
-            peak = cumulative
-        dd = peak - cumulative
+    for pt in curve[1:]:
+        if pt.equity > peak:
+            peak = pt.equity
+        dd = peak - pt.equity
         if dd > max_dd:
             max_dd = dd
     return max_dd
@@ -69,11 +82,12 @@ def build_equity_curve(trades: List[TradeRecord]) -> List[EquityPoint]:
     curve = []
     equity = 0.0
 
-    curve.append(EquityPoint(
-        timestamp=trades[0].entryTimestamp if trades else "start",
-        equity=0.0,
-        tradeId=None
-    ))
+    if trades:
+        curve.append(EquityPoint(
+            timestamp=trades[0].entryTimestamp,
+            equity=0.0,
+            tradeId=None
+        ))
 
     for t in trades:
         if t.pnl is not None:

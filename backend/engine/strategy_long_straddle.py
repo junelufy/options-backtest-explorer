@@ -102,6 +102,7 @@ def run_backtest(
     warnings: List[str] = []
     trades: List[TradeRecord] = []
 
+    df = df.copy()
     df.columns = [c.strip() for c in df.columns]
     col_set = set(df.columns.tolist())
 
