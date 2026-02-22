@@ -1,42 +1,162 @@
 import pandas as pd
 import numpy as np
 from backend.api.models import ColumnMapping, ValidationResponse, ValidationIssue, MappedRow
+from typing import List, Tuple, Optional
+
+
+def _safe_float(val, default=None) -> Optional[float]:
+    if val is None or (isinstance(val, float) and np.isnan(val)):
+        return default
+    try:
+        return float(val)
+    except (ValueError, TypeError):
+        return default
+
+
+def _safe_str(val, default="") -> str:
+    if val is None or (isinstance(val, float) and np.isnan(val)):
+        return default
+    return str(val).strip()
+
+
+def _get_col(row, col_name: Optional[str], df_columns):
+    if not col_name or col_name not in df_columns:
+        return None
+    val = row.get(col_name)
+    if val is None:
+        return None
+    if isinstance(val, float) and np.isnan(val):
+        return None
+    return val
+
 
 def validate_mapping(df: pd.DataFrame, mapping: ColumnMapping, symbol: str = None) -> ValidationResponse:
-    issues = []
-    preview_data = []
-    
-    required = ["timestamp", "expiry", "strike"]
-    for req in required:
-        col = getattr(mapping, req)
-        if col not in df.columns:
-            issues.append(ValidationIssue(rowIndex=-1, field=req, severity="error", message=f"Mapped column {col} not found in CSV"))
-            return ValidationResponse(totalRows=len(df), validRows=0, warningRows=0, errorRows=len(df), issues=issues, previewData=[], isReady=False)
-            
-    for i, row in df.head(100).iterrows():
-        try:
-            mr = MappedRow(
-                timestamp=str(row[mapping.timestamp]) if pd.notna(row[mapping.timestamp]) else "",
-                expiry=str(row[mapping.expiry]) if pd.notna(row[mapping.expiry]) else "",
-                strike=float(row[mapping.strike]) if pd.notna(row[mapping.strike]) else 0.0,
-                underlyingPrice=float(row[mapping.underlyingPrice]) if mapping.underlyingPrice and pd.notna(row.get(mapping.underlyingPrice)) else None,
-                dte=float(row[mapping.dte]) if mapping.dte and pd.notna(row.get(mapping.dte)) else None,
-                callBid=float(row[mapping.callBid]) if mapping.callBid and pd.notna(row.get(mapping.callBid)) else None,
-                callAsk=float(row[mapping.callAsk]) if mapping.callAsk and pd.notna(row.get(mapping.callAsk)) else None,
-                putBid=float(row[mapping.putBid]) if mapping.putBid and pd.notna(row.get(mapping.putBid)) else None,
-                putAsk=float(row[mapping.putAsk]) if mapping.putAsk and pd.notna(row.get(mapping.putAsk)) else None,
-                originalRowIndex=i
-            )
-            preview_data.append(mr)
-        except Exception as e:
-            issues.append(ValidationIssue(rowIndex=i, field="general", severity="error", message=str(e)))
-            
-    is_ready = len(issues) == 0
+    issues: List[ValidationIssue] = []
+    preview_data: List[MappedRow] = []
+    total_rows = len(df)
+    valid_count = 0
+    warning_count = 0
+    error_count = 0
+
+    col_set = set(df.columns.tolist())
+    stripped_cols = {c.strip(): c for c in df.columns}
+    df.columns = [c.strip() for c in df.columns]
+    col_set = set(df.columns.tolist())
+
+    critical_fields = {
+        "timestamp": mapping.timestamp,
+        "expiry": mapping.expiry,
+        "strike": mapping.strike,
+    }
+    for field_name, col_name in critical_fields.items():
+        if not col_name or col_name.strip() not in col_set:
+            issues.append(ValidationIssue(
+                rowIndex=-1, field=field_name, severity="error",
+                message=f"Required column '{col_name}' not found in data. Available: {', '.join(sorted(col_set)[:10])}"
+            ))
+
+    if any(i.severity == "error" and i.rowIndex == -1 for i in issues):
+        return ValidationResponse(
+            totalRows=total_rows, validRows=0, warningRows=0,
+            errorRows=total_rows, issues=issues, previewData=[], isReady=False
+        )
+
+    pricing_fields = {
+        "callBid": mapping.callBid,
+        "callAsk": mapping.callAsk,
+        "putBid": mapping.putBid,
+        "putAsk": mapping.putAsk,
+    }
+    for field_name, col_name in pricing_fields.items():
+        if col_name and col_name.strip() not in col_set:
+            issues.append(ValidationIssue(
+                rowIndex=-1, field=field_name, severity="warning",
+                message=f"Mapped column '{col_name}' not found. Pricing data will be incomplete."
+            ))
+
+    preview_limit = min(200, total_rows)
+
+    for idx in range(total_rows):
+        row = df.iloc[idx]
+        row_issues: List[ValidationIssue] = []
+        row_has_error = False
+        row_has_warning = False
+
+        ts_val = _safe_str(_get_col(row, mapping.timestamp, col_set))
+        expiry_val = _safe_str(_get_col(row, mapping.expiry, col_set))
+        strike_val = _safe_float(_get_col(row, mapping.strike, col_set))
+
+        if not ts_val:
+            row_issues.append(ValidationIssue(rowIndex=idx, field="timestamp", severity="error", message="Missing timestamp"))
+            row_has_error = True
+        if not expiry_val:
+            row_issues.append(ValidationIssue(rowIndex=idx, field="expiry", severity="error", message="Missing expiry date"))
+            row_has_error = True
+        if strike_val is None or strike_val <= 0:
+            row_issues.append(ValidationIssue(rowIndex=idx, field="strike", severity="error", message="Invalid or missing strike price"))
+            row_has_error = True
+
+        underlying_val = _safe_float(_get_col(row, mapping.underlyingPrice, col_set))
+        dte_val = _safe_float(_get_col(row, mapping.dte, col_set))
+        c_bid = _safe_float(_get_col(row, mapping.callBid, col_set))
+        c_ask = _safe_float(_get_col(row, mapping.callAsk, col_set))
+        p_bid = _safe_float(_get_col(row, mapping.putBid, col_set))
+        p_ask = _safe_float(_get_col(row, mapping.putAsk, col_set))
+
+        if c_bid is not None and c_ask is not None and c_bid > c_ask:
+            row_issues.append(ValidationIssue(rowIndex=idx, field="callBid", severity="warning", message=f"Call bid ({c_bid}) > ask ({c_ask})"))
+            row_has_warning = True
+        if p_bid is not None and p_ask is not None and p_bid > p_ask:
+            row_issues.append(ValidationIssue(rowIndex=idx, field="putBid", severity="warning", message=f"Put bid ({p_bid}) > ask ({p_ask})"))
+            row_has_warning = True
+
+        if (c_bid is None or c_ask is None) and not row_has_error:
+            row_issues.append(ValidationIssue(rowIndex=idx, field="callBid", severity="warning", message="Missing call bid/ask data"))
+            row_has_warning = True
+        if (p_bid is None or p_ask is None) and not row_has_error:
+            row_issues.append(ValidationIssue(rowIndex=idx, field="putBid", severity="warning", message="Missing put bid/ask data"))
+            row_has_warning = True
+
+        if row_has_error:
+            error_count += 1
+        elif row_has_warning:
+            warning_count += 1
+            valid_count += 1
+        else:
+            valid_count += 1
+
+        issues.extend(row_issues)
+
+        if idx < preview_limit:
+            preview_data.append(MappedRow(
+                timestamp=ts_val,
+                expiry=expiry_val,
+                strike=strike_val if strike_val else 0.0,
+                underlyingPrice=underlying_val,
+                dte=dte_val,
+                callBid=c_bid,
+                callAsk=c_ask,
+                putBid=p_bid,
+                putAsk=p_ask,
+                originalRowIndex=idx
+            ))
+
+    max_issues = 200
+    if len(issues) > max_issues:
+        truncated_count = len(issues) - max_issues
+        issues = issues[:max_issues]
+        issues.append(ValidationIssue(
+            rowIndex=-1, field="general", severity="warning",
+            message=f"Showing first {max_issues} issues. {truncated_count} additional issues truncated."
+        ))
+
+    is_ready = error_count == 0 and valid_count > 0
+
     return ValidationResponse(
-        totalRows=len(df),
-        validRows=len(df) - len(issues),
-        warningRows=0,
-        errorRows=len(issues),
+        totalRows=total_rows,
+        validRows=valid_count,
+        warningRows=warning_count,
+        errorRows=error_count,
         issues=issues,
         previewData=preview_data,
         isReady=is_ready
