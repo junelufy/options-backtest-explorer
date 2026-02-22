@@ -1,0 +1,58 @@
+Good. We need to correct the backend architecture before continuing.
+
+Adjustments (hard requirements):
+
+1) Backend stack (required)
+- Use Python + FastAPI (not Node/Express)
+- Use pandas for CSV parsing, mapping, validation, and backtest data processing
+- Keep in-memory storage only for MVP (no database)
+
+2) Frontend status
+- You may keep the frontend UI generation if it remains compatible with the planned API contracts.
+- Do NOT hardcode backend assumptions tied to Node/Express.
+- Use clean API client interfaces so backend endpoints can be updated cleanly.
+
+3) Data format (primary)
+- Primary supported format for MVP is Paired-Row CSV (Call + Put in the same row)
+- Long-format is NOT required for MVP (placeholder only is fine)
+
+4) Required backend modules (Python)
+Please structure backend logic into modular files (or equivalent modules):
+- data_loader (CSV read, delimiter handling, raw header extraction)
+- mapper (column mapping application, typed internal row conversion)
+- validator (row-level + summary validation)
+- strategy_long_straddle (entry/exit selection logic)
+- execution_pricing (mid / bid-ask / slippage fill)
+- payoff (expiration payoff + estimated T+0 payoff data points)
+- metrics (summary stats, equity curve, drawdown)
+- routes (upload, mapping/validation, backtest, payoff/export if separate)
+
+5) API contract requirements (frontend/backend)
+Please define and use typed payloads for:
+- upload/headers response
+- mapping config request
+- validation result response
+- backtest config request
+- backtest result response (summary + trades + equity curve)
+- payoff chart response (selected trade -> expiration + estimated T+0 curves + markers)
+
+6) Payoff chart (MVP required)
+- Must support Long Straddle only
+- Must return data for:
+  - expiration payoff curve
+  - estimated T+0 curve
+  - strike marker
+  - entry underlying marker
+  - break-even points
+  - max loss / max profit labels
+- Trade selection from Trade Log should drive payoff chart
+
+7) Build process (important)
+Before writing more code, provide a revised implementation plan and file structure that reflects:
+- Python FastAPI backend
+- pandas-based paired-row parsing/validation
+- Long Straddle backtest engine
+- Payoff chart API payload design
+- Frontend compatibility plan with updated API contracts
+
+Do not continue backend coding until you show the revised plan.
