@@ -52,11 +52,14 @@ export function SetupPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadData = useUploadData();
   const [isDragging, setIsDragging] = useState(false);
+  const [debugStatus, setDebugStatus] = useState("React mounted");
 
   const processFile = useCallback(async (file: File) => {
+    setDebugStatus("processFile called: " + file.name);
     const reader = new FileReader();
     reader.onload = async (event) => {
       const content = event.target?.result as string;
+      setDebugStatus("FileReader done, sending to API...");
       try {
         const res = await uploadData.mutateAsync({ filename: file.name, content });
         setFileId(res.fileId);
@@ -71,8 +74,10 @@ export function SetupPanel({
         });
 
         setMapping(newMapping);
+        setDebugStatus("Upload OK: " + res.rowCount + " rows");
         toast({ title: "File uploaded successfully", description: `Found ${res.rowCount} rows.` });
       } catch (err: any) {
+        setDebugStatus("Upload ERROR: " + err.message);
         toast({ variant: "destructive", title: "Upload failed", description: err.message });
       }
     };
@@ -80,10 +85,21 @@ export function SetupPanel({
   }, [uploadData, setFileId, setHeaders, setMapping, toast]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDebugStatus("onChange fired");
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file) { setDebugStatus("onChange: no file selected"); return; }
+    setDebugStatus("onChange: got file " + file.name);
     processFile(file);
     if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleUploadClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDebugStatus("Upload button clicked");
+    fileInputRef.current?.click();
   };
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -102,13 +118,15 @@ export function SetupPanel({
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
+    setDebugStatus("Drop handler fired");
     const file = e.dataTransfer.files?.[0];
-    if (!file) return;
+    if (!file) { setDebugStatus("Drop: no file in dataTransfer"); return; }
     const ext = file.name.toLowerCase().split(".").pop();
     if (ext !== "csv" && ext !== "txt") {
       toast({ variant: "destructive", title: "Invalid file type", description: "Please drop a .csv or .txt file." });
       return;
     }
+    setDebugStatus("Drop: processing " + file.name);
     processFile(file);
   };
 
@@ -142,21 +160,25 @@ export function SetupPanel({
               onChange={handleFileUpload}
             />
             
-            <Button 
-              variant="outline" 
-              className={`w-full h-24 border-dashed border-2 transition-all group ${isDragging ? "border-primary bg-primary/10" : "hover:border-primary hover:bg-primary/5"}`}
-              onClick={() => fileInputRef.current?.click()}
+            <div
+              role="button"
+              tabIndex={0}
+              data-testid="upload-drop-zone"
+              className={`w-full h-24 border-dashed border-2 rounded-md flex items-center justify-center cursor-pointer transition-all ${isDragging ? "border-primary bg-primary/10" : "border-border hover:border-primary hover:bg-primary/5"} ${uploadData.isPending ? "opacity-50 pointer-events-none" : ""}`}
+              onClick={handleUploadClick}
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
-              disabled={uploadData.isPending}
-              type="button"
             >
-              <div className="flex flex-col items-center gap-2 text-muted-foreground group-hover:text-primary">
+              <div className="flex flex-col items-center gap-2 text-muted-foreground">
                 <UploadCloud className="w-8 h-8" />
-                <span>{uploadData.isPending ? "Uploading..." : "Click or drag CSV/TXT (comma-delimited) to upload"}</span>
+                <span className="text-sm">{uploadData.isPending ? "Uploading..." : "Click or drag CSV/TXT (comma-delimited) to upload"}</span>
               </div>
-            </Button>
+            </div>
+            
+            <div data-testid="debug-react-status" className="text-xs font-mono p-2 bg-yellow-100 text-yellow-900 rounded border border-yellow-300">
+              DEBUG: {debugStatus}
+            </div>
             
             {fileId && (
               <div className="flex items-center gap-2 text-sm text-success bg-success/10 p-3 rounded-lg border border-success/20">
