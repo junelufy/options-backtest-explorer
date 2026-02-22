@@ -109,7 +109,7 @@ export function SetupPanel({
             
             <input
               type="file"
-              accept=".csv"
+              accept=".csv,.txt"
               ref={fileInputRef}
               className="hidden"
               onChange={handleFileUpload}
@@ -123,7 +123,7 @@ export function SetupPanel({
             >
               <div className="flex flex-col items-center gap-2 text-muted-foreground group-hover:text-primary">
                 <UploadCloud className="w-8 h-8" />
-                <span>{uploadData.isPending ? "Uploading..." : "Click or drag CSV to upload"}</span>
+                <span>{uploadData.isPending ? "Uploading..." : "Click or drag CSV/TXT (comma-delimited) to upload"}</span>
               </div>
             </Button>
             
