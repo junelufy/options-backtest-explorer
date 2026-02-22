@@ -1,0 +1,49 @@
+Important product direction change (architectural upgrade):
+
+This app must not be limited to Long Straddle.
+I need a general multi-leg options position builder that supports freely mixing:
+- Long/Short Call
+- Long/Short Put
+with configurable strike, expiry, quantity, multiplier, and costs.
+
+Core requirement:
+Given historical option chain data, the app must show:
+1) Position P/L / payoff at a selected historical evaluation date+time (using observed quotes from the historical dataset)
+2) Expiry payoff curve
+3) A date/time slider (or selectors) so I can inspect how the position evolves after entry
+
+Example workflow:
+- Choose entry date/time
+- Build a custom multi-leg position
+- Choose evaluation date/time
+- View:
+  - current mark / P&L at eval time
+  - payoff chart at eval time
+  - payoff chart at expiry
+  - underlying price at entry and eval time
+
+CRITICAL architectural requirement:
+Design this as extensible modules (position builder, quote selection, pricing/mark-to-market, expiry payoff, chart data builder, backtest runner).
+Do NOT hardcode strategy-specific logic into the chart engine.
+
+Please do this in phases (show plan first):
+Phase 1 (foundation):
+- data models for Leg and Position
+- quote lookup by timestamp
+- position valuation at historical eval time
+- expiry payoff curve for arbitrary multi-leg position
+- simple UI for adding/removing legs
+Phase 2:
+- date/time selectors + slider
+- interactive chart overlays (eval-time vs expiry)
+- position summary (max loss/profit/breakevens where applicable)
+Phase 3:
+- strategy presets (straddle/strangle/spreads/iron condor) built on top of the same position builder
+Phase 4:
+- connect backtest runner to the same position/pricing engine
+
+Before coding, provide:
+- proposed data structures for Leg and Position
+- how eval-time valuation will use bid/ask/mid quotes from historical data
+- how missing quotes at eval time will be handled (nearest timestamp, tolerance, warnings)
+- which existing Long Straddle code can be reused vs refactored
