@@ -1,0 +1,468 @@
+Build a full-stack web app called "Options Backtest Explorer (MVP)" for personal use.
+
+IMPORTANT: Design this app around my REAL options CSV format first: a PAIRED-ROW options chain format (Call and Put data are in the SAME row for the same strike and timestamp). Do not assume long-format as the primary format.
+
+GOAL
+Create a personal-use MVP options backtesting app with a professional desktop workflow inspired by OptionNetExplorer-style tools (similar UX/UI structure and analysis flow, not a pixel-perfect clone). The app must use historical CSV import only (no real-time data, no live trading).
+
+The app must support:
+- CSV upload
+- column mapping
+- validation
+- strategy setup
+- backtest execution (Long Straddle only for MVP)
+- results analysis
+- payoff chart visualization
+- export results
+
+==================================================
+PRIMARY DATA FORMAT (REAL DATA): PAIRED-ROW CSV
+==================================================
+Each CSV row contains BOTH Call and Put quote data for the SAME strike and timestamp.
+
+Typical columns in my files may include:
+- QUOTE_UNIXTIME
+- QUOTE_READTIME
+- QUOTE_DATE
+- QUOTE_TIME_HOURS
+- UNDERLYING_LAST
+- EXPIRE_DATE
+- EXPIRE_UNIX
+- DTE
+- STRIKE
+- C_BID, C_ASK, C_LAST, C_VOLUME, C_IV, C_DELTA, C_GAMMA, C_VEGA, C_THETA, C_RHO
+- P_BID, P_ASK, P_LAST, P_VOLUME, P_IV, P_DELTA, P_GAMMA, P_VEGA, P_THETA, P_RHO
+- Optional extra fields may exist
+
+Important parsing notes:
+- Some cells may be blank (must parse safely as null)
+- DTE may be float (not integer)
+- Some fields may contain strings like "10 x 1" (do not force numeric parsing on unknown fields)
+- Symbol may not exist as a CSV column; provide a manual symbol input (e.g., SPY)
+- CSV delimiter should be configurable (default comma)
+
+Long-format support may be added later, but for this MVP the paired-row format must work correctly first.
+
+==================================================
+TECH STACK (PREFERRED)
+==================================================
+Frontend:
+- React + TypeScript + Tailwind CSS
+
+Backend:
+- Python FastAPI (preferred; Flask acceptable only if necessary)
+
+Data processing:
+- pandas
+
+Charts:
+- Recharts or Plotly (either is fine)
+
+General requirements:
+- Modular code structure
+- Clean API contracts
+- Easy to extend later
+- Desktop-first design
+
+==================================================
+STRICT MVP SCOPE (DO NOT EXPAND)
+==================================================
+This is a PERSONAL MVP tool.
+
+Implement ONLY:
+- CSV import
+- paired-row column mapping
+- validation
+- Long Straddle strategy setup
+- backtest run
+- summary metrics
+- equity curve
+- payoff chart
+- trade log
+- export results
+
+Do NOT implement:
+- live trading
+- broker APIs
+- real-time market data
+- login/authentication
+- cloud sync/database
+- multi-user features
+- advanced optimizer / parameter sweep
+- multi-strategy engine (beyond Long Straddle)
+- portfolio engine
+- advanced Greeks risk engine
+- options assignment/exercise simulation beyond simple MVP assumptions
+
+Focus on a correct, usable end-to-end MVP.
+
+==================================================
+UI / UX REQUIREMENTS (IMPORTANT)
+==================================================
+The UI/UX should be clearly inspired by professional options backtest/trade analysis tools with an OptionNetExplorer-like workflow and workstation feel.
+
+Clarification:
+- NOT an exact visual clone
+- YES to similar workflow structure, information density, and analysis flow
+
+Design goals:
+- Desktop-first (wide screens)
+- High information density but readable
+- Practical trading-tool layout (not a generic admin dashboard)
+- Fast switching between setup, charts, and trade log
+- Clean professional look, compact controls, stable layout
+
+Required layout:
+
+Top Bar:
+- App title: "Options Backtest Explorer (MVP)"
+- Buttons:
+  - Load Sample Data
+  - Run Backtest
+  - Export Results
+
+Left Sidebar (Setup Panel):
+- Data Import
+- Data Format Mode
+- Column Mapping
+- Strategy Setup
+- Execution Assumptions
+- Filters
+
+Main Analysis Area (Tabbed):
+- Summary
+- Payoff Chart
+- Equity Curve
+- Trade Log
+- Data Preview
+- Validation / Errors
+
+UX behavior requirements:
+- Buttons disabled when required steps are incomplete (e.g., Run Backtest disabled before valid mapping)
+- Clear error messages and warnings
+- Retain mapping/settings state while navigating tabs
+- Trade selection in Trade Log should update Payoff Chart
+
+==================================================
+DATA FORMAT MODE
+==================================================
+Add a "Data Format Mode" selector in the import/setup panel.
+
+Modes:
+1) Paired Row (default, fully supported in MVP)
+2) Long Format (optional placeholder only; can show “Not supported in MVP yet” or minimal stub)
+
+The app must work end-to-end in Paired Row mode.
+
+==================================================
+PAIRED-ROW COLUMN MAPPING UI (MVP)
+==================================================
+Provide a mapping UI specifically for paired-row CSVs.
+
+Required internal fields (user maps CSV columns to these):
+- timestamp
+- underlying_price
+- expiry
+- dte
+- strike
+- call_bid
+- call_ask
+- put_bid
+- put_ask
+
+Optional internal fields:
+- quote_unixtime
+- expiry_unixtime
+- call_last
+- put_last
+- call_iv
+- put_iv
+- call_delta
+- put_delta
+- call_volume
+- put_volume
+- call_gamma
+- put_gamma
+- call_vega
+- put_vega
+- call_theta
+- put_theta
+- call_rho
+- put_rho
+
+Also include:
+- Manual underlying symbol input (text field, e.g., "SPY")
+- Delimiter selector (default comma)
+- Date/time parsing options (auto-detect + manual override)
+- Preview of mapped columns before validation
+
+==================================================
+DATA VALIDATION (MVP)
+==================================================
+Validation runs after upload + mapping.
+
+Required validation checks:
+- timestamp parseable
+- expiry parseable
+- strike numeric
+- dte numeric (float allowed)
+- call_bid, call_ask, put_bid, put_ask numeric when present
+- call_bid >= 0, call_ask >= 0
+- put_bid >= 0, put_ask >= 0
+- call_ask >= call_bid (when both present)
+- put_ask >= put_bid (when both present)
+
+Handling rules:
+- Blank strings should become null
+- Invalid numeric parse should produce validation error (not crash)
+- Missing required mapped columns should produce fatal validation error
+
+Validation outputs (must show in UI):
+1) Summary counts:
+   - total rows
+   - valid rows
+   - warning rows
+   - error rows
+2) Row-level issues:
+   - row index
+   - field
+   - severity (warning/error)
+   - message
+3) Data preview table (first ~100 mapped rows)
+4) Backtest readiness status (ready / blocked)
+
+==================================================
+STRATEGY SETUP (MVP): LONG STRADDLE ONLY
+==================================================
+MVP supports ONE strategy only: Long Straddle.
+
+User-configurable settings:
+- Target DTE (default 30)
+- DTE tolerance (default ±2)
+- Entry time (default 10:00)
+- Exit mode (choose one):
+  a) Hold X calendar days
+  b) Take profit % (position-level P/L %)
+  c) Stop loss % (position-level P/L %)
+  d) Exit when DTE <= N
+- Fill price method:
+  - Mid
+  - Bid/Ask Realistic
+  - Mid + slippage
+- Slippage setting (fixed amount OR % spread is acceptable for MVP; clearly document what is implemented)
+- Commission per contract
+- Contract multiplier (default 100)
+- Quantity (default 1)
+
+Basic filters (MVP):
+- Date range (start/end)
+- Optional min call/put volume if volume columns are mapped
+- Optional min OI only if OI columns exist (otherwise hide or disable)
+
+==================================================
+BACKTEST ENGINE LOGIC (MVP, PAIRED-ROW DIRECT)
+==================================================
+Implement an end-to-end Long Straddle backtest using paired-row CSV data directly (Call and Put already on same row).
+
+Entry logic (for each eligible trading day/timestamp):
+1) Use mapped timestamp and underlying_price
+2) Select rows closest to the configured entry time
+3) Select expiry with DTE closest to target DTE within tolerance
+4) Select strike closest to ATM (closest to underlying_price)
+5) Open Long Straddle = Buy Call + Buy Put at same strike/expiry (same row)
+6) Compute entry prices using selected fill method:
+   - Mid = (bid + ask)/2
+   - Bid/Ask Realistic = buy at ask
+   - Mid + slippage = apply documented slippage rule
+7) Include commissions, multiplier, and quantity
+
+Exit logic (MVP):
+- Based on selected exit mode
+- Must locate a valid later row for the SAME strike + expiry
+- If no valid exit quote exists, mark trade as skipped/unresolved (do not crash)
+- Record explicit exit reason:
+  - TP
+  - SL
+  - HoldDays
+  - DTEThreshold
+  - MissingExitData
+  - InvalidQuote
+
+P/L logic:
+- Entry cost = (call_entry + put_entry) * multiplier * qty + commissions
+- Exit value = (call_exit + put_exit) * multiplier * qty - commissions
+- Trade P/L = Exit value - Entry cost
+- P/L % = Trade P/L / Entry cost (guard against divide-by-zero)
+- Track cumulative equity from trade P/L sequence
+
+Important implementation rules:
+- Prioritize deterministic and transparent logic
+- Do not silently forward-fill missing quotes
+- Surface skipped trades/warnings to UI
+- Keep assumptions explicit in code comments and README
+
+==================================================
+PAYOFF CHART (REQUIRED IN MVP)
+==================================================
+Add a dedicated "Payoff Chart" tab and implement payoff visualization for Long Straddle.
+
+This is REQUIRED in MVP.
+
+Payoff Chart behavior:
+- By default, show payoff chart for the most recent completed trade
+- If user clicks/selects a trade in Trade Log, update the payoff chart for that selected trade
+
+Payoff Chart must display:
+1) Expiration payoff curve (required)
+2) Estimated T+0 payoff curve (required, approximation acceptable for MVP)
+3) Markers/lines for:
+   - Entry underlying price (current underlying at trade entry)
+   - Strike price
+   - Break-even points (upper/lower)
+4) Key values displayed near chart:
+   - Max loss
+   - Max profit (label as "Unlimited" if applicable)
+   - Lower break-even
+   - Upper break-even
+5) Scenario range control:
+   - default scenario price range around strike (e.g., ±20%)
+   - configurable by user (percentage range or absolute range)
+
+Chart axes:
+- X-axis = scenario underlying price
+- Y-axis = P/L in currency
+
+Long Straddle payoff requirements:
+- Expiration payoff should be calculated correctly from options payoff math
+- Estimated T+0 can be simplified (e.g., intrinsic + remaining premium approximation) if full option repricing is not implemented
+- If T+0 is simplified, label it clearly as "Estimated T+0"
+
+==================================================
+RESULTS & ANALYSIS TABS (MVP)
+==================================================
+1) Summary tab (cards + compact stats)
+Required summary metrics:
+- Net P/L
+- Total Return %
+- Number of Trades
+- Win Rate
+- Avg Win
+- Avg Loss
+- Max Drawdown
+- Avg Holding Days
+
+2) Payoff Chart tab
+- As specified above
+
+3) Equity Curve tab
+- Cumulative P/L line chart
+- Optional toggle for per-trade P/L bars/line (optional for MVP)
+
+4) Trade Log tab (table)
+Required columns:
+- Trade ID
+- Entry timestamp
+- Exit timestamp
+- Underlying symbol
+- Expiry
+- Strike
+- Strategy
+- Entry call price
+- Entry put price
+- Exit call price
+- Exit put price
+- Entry cost
+- Exit value
+- P/L $
+- P/L %
+- Exit reason
+
+5) Data Preview tab
+- First ~100 mapped rows
+- Total row count
+- Timestamp range
+- Expiry count / range
+- Strike range
+
+6) Validation / Errors tab
+- Validation summary
+- Row-level issues
+- Backtest warnings / skipped trades list
+
+==================================================
+EXPORTS (MVP)
+==================================================
+Implement export actions:
+- Export Trade Log as CSV
+- Export Summary as JSON or CSV (either acceptable)
+- If no results exist yet, Export Results button should be disabled or show clear message
+
+==================================================
+SAMPLE DATA + TESTABILITY
+==================================================
+Include a small sample paired-row CSV file in the project (synthetic or simplified) and wire the "Load Sample Data" button so the app can be tested without user upload.
+
+Also include a backend test/demo path or script that proves the main flow works:
+upload/load sample -> mapping -> validation -> run backtest -> results payload returns successfully
+
+==================================================
+CODE STRUCTURE / QUALITY REQUIREMENTS
+==================================================
+Use a clear structure like:
+
+frontend/
+  src/
+    components/
+    pages/
+    types/
+    api/
+backend/
+  app/
+    routes/
+    engine/
+      data_loader.py
+      mapper.py
+      validator.py
+      strategy_long_straddle.py
+      execution_pricing.py
+      payoff.py
+      metrics.py
+    models/
+    sample_data/
+
+Requirements:
+- TypeScript types/interfaces for frontend API payloads
+- Helpful error messages
+- Modular backend functions (avoid giant single-file implementation)
+- Keep code readable and commented where assumptions matter
+- No fake results returned from APIs once backend is implemented (use real computed outputs)
+
+==================================================
+README REQUIREMENTS
+==================================================
+Create a README that explains:
+- What the app does (MVP scope)
+- How to run frontend and backend
+- Paired-row CSV format explanation
+- Required column mappings
+- Validation rules
+- Backtest assumptions (fill, slippage, commissions)
+- Payoff chart assumptions (especially Estimated T+0)
+- Known limitations (MVP only)
+
+==================================================
+BUILD APPROACH (IMPORTANT)
+==================================================
+Build this in phases, but keep the same final architecture from the start:
+Phase 1: Full UI skeleton + API contracts + mock data placeholders
+Phase 2: CSV upload + paired-row mapping + validation
+Phase 3: Long Straddle backtest engine + real results
+Phase 4: Payoff chart + trade selection linkage + exports
+Phase 5: polish, bug fixes, README
+
+Do not change scope while building.
+Prioritize:
+1) Correct paired-row CSV workflow
+2) Usable OEN-style analysis UX
+3) Working payoff chart for Long Straddle
+4) End-to-end runnable MVP
