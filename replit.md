@@ -46,7 +46,7 @@ Preferred communication style: Simple, everyday language.
 - `backend/api/models.py` — Pydantic request/response schemas
 - `backend/core/data_loader.py` — CSV parsing (headers extraction, full DataFrame load)
 - `backend/core/validator.py` — Column mapping validation, row-level checks
-- `backend/core/storage.py` — In-memory file storage by UUID
+- `backend/core/storage.py` — In-memory file storage by UUID with metadata tracking; optional disk persistence to `tmp_uploads/` with auto-restore on startup
 - `backend/engine/strategy_long_straddle.py` — Full Long Straddle backtest engine with entry/exit logic
 - `backend/engine/payoff.py` — Payoff curve calculation for Long Straddle
 - `backend/engine/execution_pricing.py` — Fill pricing logic (Mid, BidAskRealistic, MidSlippage methods)
@@ -59,6 +59,8 @@ Preferred communication style: Simple, everyday language.
 All API routes are prefixed with `/api/`:
 - `POST /api/data/upload` — Upload CSV content, returns file ID and headers
 - `POST /api/data/load-sample` — Load bundled sample data file
+- `GET /api/data/files` — List all in-memory uploaded files with metadata (fileId, filename, rowCount, persisted)
+- `POST /api/data/{file_id}/persist` — Save uploaded file to disk for dev reuse (survives restarts)
 - `POST /api/data/{file_id}/validate` — Validate column mapping against uploaded data
 - `POST /api/backtest/{file_id}/run` — Execute backtest with configuration
 - `POST /api/backtest/{file_id}/payoff` — Calculate payoff data for a specific trade
