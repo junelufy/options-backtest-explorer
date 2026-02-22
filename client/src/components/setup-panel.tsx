@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useCallback } from "react";
 import { UploadCloud, Database, Activity, Play, Settings2, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,17 +52,6 @@ export function SetupPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadData = useUploadData();
   const [isDragging, setIsDragging] = useState(false);
-
-  useEffect(() => {
-    const preventNavigation = (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); };
-    const preventDrop = (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); };
-    document.addEventListener("dragover", preventNavigation);
-    document.addEventListener("drop", preventDrop);
-    return () => {
-      document.removeEventListener("dragover", preventNavigation);
-      document.removeEventListener("drop", preventDrop);
-    };
-  }, []);
 
   const processFile = useCallback(async (file: File) => {
     const reader = new FileReader();
