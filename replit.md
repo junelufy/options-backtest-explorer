@@ -47,10 +47,12 @@ Preferred communication style: Simple, everyday language.
 - `backend/core/data_loader.py` — CSV parsing (headers extraction, full DataFrame load)
 - `backend/core/validator.py` — Column mapping validation, row-level checks
 - `backend/core/storage.py` — In-memory file storage by UUID
-- `backend/engine/strategy_long_straddle.py` — Backtest execution (currently stub)
+- `backend/engine/strategy_long_straddle.py` — Full Long Straddle backtest engine with entry/exit logic
 - `backend/engine/payoff.py` — Payoff curve calculation for Long Straddle
-- `backend/engine/execution_pricing.py` — Fill pricing logic (placeholder)
-- `backend/engine/metrics.py` — Summary statistics (placeholder)
+- `backend/engine/execution_pricing.py` — Fill pricing logic (Mid, BidAskRealistic, MidSlippage methods)
+- `backend/engine/metrics.py` — Summary statistics (win rate, avg P/L, max drawdown) and equity curve
+- `backend/tests/smoke_test.py` — 7 smoke tests covering validation, exit modes, timestamps, payloads
+- `backend/tests/generate_test_data.py` — Synthetic test dataset generator (60 rows, 3 dates)
 
 ### API Endpoints
 
@@ -66,6 +68,16 @@ All API routes are prefixed with `/api/`:
 - **Location:** `shared/routes.ts` and `shared/schema.ts`
 - Contains TypeScript interfaces for API contracts (ValidationResponse, BacktestConfig, BacktestResponse, Trade, PayoffResponse)
 - The shared schema re-exports types from routes for compatibility
+
+### Backtest Engine
+
+The Long Straddle backtest engine (`strategy_long_straddle.py`) supports:
+- **Entry logic:** Finds ATM strike (closest to underlying price) within DTE-filtered candidates at specified entry time
+- **Exit modes:** HoldDays, TakeProfitPct, StopLossPct, DteThreshold — daily forward scan with forced close at end of data
+- **Fill methods:** Mid (midpoint of bid/ask), BidAskRealistic (buy at ask, sell at bid), MidSlippage (midpoint + configurable slippage)
+- **Timestamp parsing:** Supports QUOTE_READTIME (local market time), auto-detects QUOTE_TIME_HOURS + QUOTE_DATE for Unix epoch fallback; handles ISO formats, Unix epochs, readable date strings
+- **Immutability:** All engine functions copy DataFrames before mutation to prevent side effects
+- **Validation readiness:** Requires critical fields (timestamp, expiry, strike) with zero errors; warns if >50% rows missing pricing data
 
 ### Data Format
 
