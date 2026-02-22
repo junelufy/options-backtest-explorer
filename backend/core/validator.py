@@ -151,7 +151,13 @@ def validate_mapping(df: pd.DataFrame, mapping: ColumnMapping, symbol: str = Non
 
     pricing_missing = warning_count
     pricing_ratio = pricing_missing / total_rows if total_rows > 0 else 0
-    is_ready = error_count == 0 and valid_count > 0
+    error_ratio = error_count / total_rows if total_rows > 0 else 1.0
+    is_ready = valid_count > 0 and error_ratio < 0.01
+    if error_count > 0 and is_ready:
+        issues.append(ValidationIssue(
+            rowIndex=-1, field="general", severity="warning",
+            message=f"{error_count} row(s) have errors ({error_ratio:.2%} of total). These will be skipped during backtest."
+        ))
     if pricing_ratio > 0.5 and is_ready:
         issues.append(ValidationIssue(
             rowIndex=-1, field="pricing", severity="warning",
