@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Download, BarChart3, DatabaseZap } from "lucide-react";
+import { Link } from "wouter";
+import { Download, BarChart3, DatabaseZap, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SetupPanel } from "@/components/setup-panel";
 import { ResultsDashboard } from "@/components/results-dashboard";
@@ -105,6 +106,12 @@ export default function Home() {
             <DatabaseZap className="w-4 h-4 mr-2" />
             {loadSampleMutation.isPending ? "Loading..." : "Load Sample Data"}
           </Button>
+          <Link href="/position">
+            <Button variant="outline" size="sm" className="border-primary/20 hover:bg-primary/10 text-primary" data-testid="btn-position-builder">
+              <Layers className="w-4 h-4 mr-2" />
+              Position Builder
+            </Button>
+          </Link>
           <Button 
             variant="secondary" 
             size="sm" 

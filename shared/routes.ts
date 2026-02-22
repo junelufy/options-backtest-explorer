@@ -122,6 +122,95 @@ export interface PayoffResponse {
   maxProfit: string;
 }
 
+// Position Builder types
+export interface LegSpec {
+  legId: string;
+  direction: 'long' | 'short';
+  optionType: 'call' | 'put';
+  strike: number;
+  expiry: string;
+  quantity: number;
+  multiplierOverride?: number | null;
+}
+
+export interface PositionSpec {
+  legs: LegSpec[];
+  entryTimestamp: string;
+  symbol: string;
+  multiplier: number;
+  commission: number;
+  entryFillMethod: string;
+  evalMarkMethod: string;
+  slippage: number;
+}
+
+export interface LegEntry {
+  legId: string;
+  direction: string;
+  optionType: string;
+  strike: number;
+  expiry: string;
+  quantity: number;
+  multiplier: number;
+  entryBid: number | null;
+  entryAsk: number | null;
+  entryMid: number | null;
+  entryFill: number | null;
+  fillMethod: string;
+}
+
+export interface PositionEntry {
+  legs: LegEntry[];
+  totalEntryCost: number;
+  underlyingPriceAtEntry: number;
+  entryTimestamp: string;
+  symbol: string;
+  warnings: string[];
+}
+
+export interface QuoteMatchDetail {
+  legId: string;
+  optionType: string;
+  strike: number;
+  expiry: string;
+  requestedTimestamp: string;
+  matchedTimestamp: string | null;
+  timeDeltaSeconds: number | null;
+  matchType: string;
+  bid: number | null;
+  ask: number | null;
+  mid: number | null;
+  fillPrice: number | null;
+  warnings: string[];
+}
+
+export interface EvalResult {
+  legMarks: QuoteMatchDetail[];
+  totalMarkValue: number | null;
+  totalPnl: number | null;
+  totalPnlPct: number | null;
+  evalTimestamp: string;
+  underlyingPriceAtEval: number | null;
+  isComplete: boolean;
+  warnings: string[];
+}
+
+export interface PositionPayoffResponse {
+  expiryCurve: PayoffPoint[];
+  evalCurve: PayoffPoint[] | null;
+  breakEvens: number[];
+  maxLoss: number | null;
+  maxProfit: string | null;
+  entryUnderlyingPrice: number;
+  evalUnderlyingPrice: number | null;
+}
+
+export interface AvailableTimestampsResponse {
+  timestamps: string[];
+  dateRange: string[];
+  totalSnapshots: number;
+}
+
 export const api = {
   data: {
     upload: {

@@ -10,89 +10,12 @@ from backend.engine.execution_pricing import (
     get_fill_price, get_straddle_entry_cost, get_straddle_exit_value, spread_warning
 )
 from backend.engine.metrics import compute_summary, build_equity_curve
+from backend.core.parsing import safe_float, parse_timestamp, parse_date, get_col, filter_near_time
 
-
-def _safe_float(val, default=None) -> Optional[float]:
-    if val is None:
-        return default
-    if isinstance(val, float) and np.isnan(val):
-        return default
-    try:
-        return float(val)
-    except (ValueError, TypeError):
-        return default
-
-
-def _parse_timestamp(val) -> Optional[datetime]:
-    if val is None:
-        return None
-    if isinstance(val, (int, float)) and not np.isnan(val):
-        v = int(val)
-        if v > 1e12:
-            v = v // 1000
-        if 1e9 < v < 2e10:
-            try:
-                return datetime.utcfromtimestamp(v)
-            except Exception:
-                return None
-    s = str(val).strip()
-    for fmt in [
-        "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d",
-        "%m/%d/%Y %H:%M:%S", "%m/%d/%Y %H:%M", "%m/%d/%Y",
-        "%Y%m%d", "%Y-%m-%dT%H:%M:%S",
-    ]:
-        try:
-            return datetime.strptime(s, fmt)
-        except ValueError:
-            continue
-    return None
-
-
-def _parse_date(val) -> Optional[str]:
-    if val is None:
-        return None
-    if isinstance(val, (int, float)) and not np.isnan(val):
-        v = int(val)
-        if v > 1e12:
-            v = v // 1000
-        if 1e9 < v < 2e10:
-            try:
-                return datetime.utcfromtimestamp(v).strftime("%Y-%m-%d")
-            except Exception:
-                pass
-    s = str(val).strip()
-    for fmt in ["%Y-%m-%d", "%m/%d/%Y", "%Y%m%d"]:
-        try:
-            return datetime.strptime(s, fmt).strftime("%Y-%m-%d")
-        except ValueError:
-            continue
-    for fmt in ["%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"]:
-        try:
-            return datetime.strptime(s, fmt).strftime("%Y-%m-%d")
-        except ValueError:
-            continue
-    return None
-
-
-def _time_decimal_to_hhmm(val) -> Optional[str]:
-    try:
-        f = float(val)
-        h = int(f)
-        m = int((f - h) * 60)
-        return f"{h:02d}:{m:02d}"
-    except (ValueError, TypeError):
-        return None
-
-
-def _get_col(row, col_name, col_set):
-    if not col_name or col_name not in col_set:
-        return None
-    val = row.get(col_name)
-    if val is None:
-        return None
-    if isinstance(val, float) and np.isnan(val):
-        return None
-    return val
+_safe_float = safe_float
+_parse_timestamp = parse_timestamp
+_parse_date = parse_date
+_get_col = get_col
 
 
 def run_backtest(

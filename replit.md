@@ -33,6 +33,7 @@ Preferred communication style: Simple, everyday language.
 - `ResultsDashboard` - Tabbed view with Summary, Payoff Chart, Equity Curve, Trade Log, Data Preview, Validation
 - `PayoffChart` - Long Straddle payoff visualization with expiration and T+0 curves
 - `EquityCurve` - Cumulative equity over time
+- `PositionBuilder` (page at `/position`) - Generic multi-leg position builder with leg add/remove, entry/eval timestamp selectors, separate entry fill/eval mark pricing configs, payoff chart with expiry+eval curves, position JSON import/export
 
 ### Backend (Python FastAPI)
 
@@ -60,10 +61,18 @@ All API routes are prefixed with `/api/`:
 - `POST /api/data/upload` — Upload CSV content, returns file ID and headers
 - `POST /api/data/load-sample` — Load bundled sample data file
 - `GET /api/data/files` — List all in-memory uploaded files with metadata (fileId, filename, rowCount, persisted)
+- `GET /api/data/{file_id}/headers` — Get CSV column headers for a file
 - `POST /api/data/{file_id}/persist` — Save uploaded file to disk for dev reuse (survives restarts)
 - `POST /api/data/{file_id}/validate` — Validate column mapping against uploaded data
 - `POST /api/backtest/{file_id}/run` — Execute backtest with configuration
 - `POST /api/backtest/{file_id}/payoff` — Calculate payoff data for a specific trade
+- `POST /api/position/timestamps` — Get available quote timestamps (unique snapshots)
+- `POST /api/position/chain-info` — Get available expiries and strikes from loaded data
+- `POST /api/position/entry` — Build position with entry fills
+- `POST /api/position/eval` — Mark-to-market evaluation at a given timestamp
+- `POST /api/position/payoff` — Calculate expiry + eval payoff curves
+- `POST /api/position/export` — Server-validated position export with entry data
+- `POST /api/position/import` — Server-validated position import
 
 ### Shared Types
 
