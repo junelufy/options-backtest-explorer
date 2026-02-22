@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { UploadCloud, Database, Activity, Play, Settings2, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,11 +51,20 @@ export function SetupPanel({
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadData = useUploadData();
+  const [isDragging, setIsDragging] = useState(false);
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  useEffect(() => {
+    const preventNavigation = (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); };
+    const preventDrop = (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); };
+    document.addEventListener("dragover", preventNavigation);
+    document.addEventListener("drop", preventDrop);
+    return () => {
+      document.removeEventListener("dragover", preventNavigation);
+      document.removeEventListener("drop", preventDrop);
+    };
+  }, []);
 
+  const processFile = useCallback(async (file: File) => {
     const reader = new FileReader();
     reader.onload = async (event) => {
       const content = event.target?.result as string;
@@ -63,19 +72,15 @@ export function SetupPanel({
         const res = await uploadData.mutateAsync({ filename: file.name, content });
         setFileId(res.fileId);
         setHeaders(res.headers);
-        
-        // Auto-map logic
+
         const newMapping: Record<string, string> = {};
-        const lowerHeaders = res.headers.map(h => h.toLowerCase());
-        
         [...REQUIRED_FIELDS, ...OPTIONAL_FIELDS].forEach(field => {
           const exactMatch = res.headers.find(h => h === field.key || h === field.label);
           const closeMatch = res.headers.find(h => h.toLowerCase().replace(/[^a-z0-9]/g, '') === field.key.toLowerCase());
-          
           if (exactMatch) newMapping[field.key] = exactMatch;
           else if (closeMatch) newMapping[field.key] = closeMatch;
         });
-        
+
         setMapping(newMapping);
         toast({ title: "File uploaded successfully", description: `Found ${res.rowCount} rows.` });
       } catch (err: any) {
@@ -83,6 +88,39 @@ export function SetupPanel({
       }
     };
     reader.readAsText(file);
+  }, [uploadData, setFileId, setHeaders, setMapping, toast]);
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    processFile(file);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    const ext = file.name.toLowerCase().split(".").pop();
+    if (ext !== "csv" && ext !== "txt") {
+      toast({ variant: "destructive", title: "Invalid file type", description: "Please drop a .csv or .txt file." });
+      return;
+    }
+    processFile(file);
   };
 
   const handleConfigChange = (key: keyof BacktestConfig, value: string | number) => {
@@ -117,9 +155,13 @@ export function SetupPanel({
             
             <Button 
               variant="outline" 
-              className="w-full h-24 border-dashed border-2 hover:border-primary hover:bg-primary/5 transition-all group"
+              className={`w-full h-24 border-dashed border-2 transition-all group ${isDragging ? "border-primary bg-primary/10" : "hover:border-primary hover:bg-primary/5"}`}
               onClick={() => fileInputRef.current?.click()}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
               disabled={uploadData.isPending}
+              type="button"
             >
               <div className="flex flex-col items-center gap-2 text-muted-foreground group-hover:text-primary">
                 <UploadCloud className="w-8 h-8" />
