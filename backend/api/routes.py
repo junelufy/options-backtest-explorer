@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
 import uuid
 import os
 from backend.api.models import (
@@ -18,8 +19,8 @@ async def upload_data(req: UploadRequest):
     try:
         headers = load_csv_headers(req.content)
         file_id = str(uuid.uuid4())
-        storage.save_file(file_id, req.content)
-        row_count = len(req.content.split('\n')) - 1
+        row_count = len(req.content.strip().split('\n')) - 1
+        storage.save_file(file_id, req.content, filename=req.filename, row_count=row_count)
         return UploadResponse(fileId=file_id, headers=headers, rowCount=row_count)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -32,11 +33,22 @@ async def load_sample():
             content = f.read()
         headers = load_csv_headers(content)
         file_id = str(uuid.uuid4())
-        storage.save_file(file_id, content)
-        row_count = len(content.split('\n')) - 1
+        row_count = len(content.strip().split('\n')) - 1
+        storage.save_file(file_id, content, filename="spy_30x_202201_sample.txt", row_count=row_count)
         return UploadResponse(fileId=file_id, headers=headers, rowCount=row_count)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+@router.get("/api/data/files")
+async def list_files():
+    return JSONResponse(content={"files": storage.list_files()})
+
+@router.post("/api/data/{file_id}/persist")
+async def persist_file(file_id: str):
+    ok = storage.persist_file(file_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="File not found in memory")
+    return JSONResponse(content={"status": "persisted", "fileId": file_id})
 
 @router.post("/api/data/{file_id}/validate", response_model=ValidationResponse)
 async def validate_data(file_id: str, req: ValidateRequest):

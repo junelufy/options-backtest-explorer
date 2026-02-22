@@ -79,6 +79,8 @@ export function SetupPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadData = useUploadData();
   const [isDragging, setIsDragging] = useState(false);
+  const [isPersisted, setIsPersisted] = useState(false);
+  const [isPersisting, setIsPersisting] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<UploadStatus>({
     stage: "idle", fileName: "", fileSize: 0, message: "", elapsed: 0
   });
@@ -143,6 +145,7 @@ export function SetupPanel({
         });
 
         setMapping(newMapping);
+        setIsPersisted(false);
         setUploadStatus(prev => ({
           ...prev, stage: "done", rowCount: res.rowCount,
           message: `${res.rowCount.toLocaleString()} rows, ${res.headers.length} columns`
@@ -284,13 +287,47 @@ export function SetupPanel({
             </div>
 
             {uploadStatus.stage === "done" && (
-              <div className="flex items-center gap-2 text-sm text-green-400 bg-green-400/10 p-3 rounded-lg border border-green-400/20" data-testid="upload-done-banner">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <div>
-                  <span className="font-medium">{uploadStatus.fileName}</span>
-                  <span className="text-green-400/70 ml-1">
-                    ({uploadStatus.message}) in {uploadStatus.elapsed}s
-                  </span>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 text-sm text-green-400 bg-green-400/10 p-3 rounded-lg border border-green-400/20" data-testid="upload-done-banner">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <div>
+                    <span className="font-medium">{uploadStatus.fileName}</span>
+                    <span className="text-green-400/70 ml-1">
+                      ({uploadStatus.message}) in {uploadStatus.elapsed}s
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between text-xs text-yellow-500/80 bg-yellow-500/5 px-3 py-2 rounded border border-yellow-500/10" data-testid="upload-volatile-notice">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="w-3 h-3 shrink-0" />
+                    <span>{isPersisted ? "File saved to disk — survives server restarts." : "Data is in server memory only — lost on restart."}</span>
+                  </div>
+                  {!isPersisted && fileId && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={isPersisting}
+                      data-testid="btn-persist-file"
+                      onClick={async () => {
+                        setIsPersisting(true);
+                        try {
+                          const res = await fetch(`/api/data/${fileId}/persist`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+                          if (res.ok) {
+                            setIsPersisted(true);
+                            toast({ title: "File saved to disk", description: "It will survive server restarts." });
+                          } else {
+                            toast({ variant: "destructive", title: "Save failed" });
+                          }
+                        } catch {
+                          toast({ variant: "destructive", title: "Save failed" });
+                        } finally {
+                          setIsPersisting(false);
+                        }
+                      }}
+                    >
+                      {isPersisting ? <Loader2 className="w-3 h-3 animate-spin" /> : "Save to disk"}
+                    </Button>
+                  )}
                 </div>
               </div>
             )}
