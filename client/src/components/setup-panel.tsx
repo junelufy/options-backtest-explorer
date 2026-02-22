@@ -1,5 +1,5 @@
-import { useState, useRef, useCallback } from "react";
-import { UploadCloud, Database, Activity, Play, Settings2, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { useState, useRef, useCallback, useEffect } from "react";
+import { UploadCloud, Database, Activity, Play, Settings2, AlertTriangle, CheckCircle2, Loader2, Clock, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,6 +29,33 @@ const OPTIONAL_FIELDS = [
   { key: "putDelta", label: "Put Delta" },
 ];
 
+type UploadStage = "idle" | "reading" | "uploading" | "parsing" | "done" | "error";
+
+interface UploadStatus {
+  stage: UploadStage;
+  fileName: string;
+  fileSize: number;
+  message: string;
+  elapsed: number;
+  rowCount?: number;
+  error?: string;
+}
+
+const STAGE_LABELS: Record<UploadStage, string> = {
+  idle: "",
+  reading: "Reading file...",
+  uploading: "Uploading to server...",
+  parsing: "Server parsing data...",
+  done: "Complete",
+  error: "Failed",
+};
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+  return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+}
+
 interface SetupPanelProps {
   fileId: string | null;
   setFileId: (id: string | null) => void;
@@ -52,16 +79,58 @@ export function SetupPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadData = useUploadData();
   const [isDragging, setIsDragging] = useState(false);
-  const [debugStatus, setDebugStatus] = useState("React mounted");
+  const [uploadStatus, setUploadStatus] = useState<UploadStatus>({
+    stage: "idle", fileName: "", fileSize: 0, message: "", elapsed: 0
+  });
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const startTimeRef = useRef<number>(0);
+
+  const isProcessing = uploadStatus.stage !== "idle" && uploadStatus.stage !== "done" && uploadStatus.stage !== "error";
+
+  const startTimer = useCallback(() => {
+    startTimeRef.current = Date.now();
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+      const elapsed = Math.floor((Date.now() - startTimeRef.current) / 1000);
+      setUploadStatus(prev => ({ ...prev, elapsed }));
+    }, 1000);
+  }, []);
+
+  const stopTimer = useCallback(() => {
+    if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+  }, []);
+
+  useEffect(() => { return () => { if (timerRef.current) clearInterval(timerRef.current); }; }, []);
 
   const processFile = useCallback(async (file: File) => {
-    setDebugStatus("processFile called: " + file.name);
+    setUploadStatus({ stage: "reading", fileName: file.name, fileSize: file.size, message: "", elapsed: 0 });
+    startTimer();
+
     const reader = new FileReader();
+
+    reader.onerror = () => {
+      stopTimer();
+      const errMsg = "Could not read file. It may be too large or corrupted.";
+      setUploadStatus(prev => ({ ...prev, stage: "error", error: errMsg }));
+      toast({ variant: "destructive", title: "File read error", description: errMsg });
+    };
+
     reader.onload = async (event) => {
       const content = event.target?.result as string;
-      setDebugStatus("FileReader done, sending to API...");
+      if (!content || content.length === 0) {
+        stopTimer();
+        setUploadStatus(prev => ({ ...prev, stage: "error", error: "File appears to be empty." }));
+        toast({ variant: "destructive", title: "Empty file", description: "The selected file has no content." });
+        return;
+      }
+
+      setUploadStatus(prev => ({ ...prev, stage: "uploading", message: formatBytes(content.length) + " payload" }));
+
       try {
+        setUploadStatus(prev => ({ ...prev, stage: "parsing" }));
         const res = await uploadData.mutateAsync({ filename: file.name, content });
+
+        stopTimer();
         setFileId(res.fileId);
         setHeaders(res.headers);
 
@@ -74,23 +143,31 @@ export function SetupPanel({
         });
 
         setMapping(newMapping);
-        setDebugStatus("Upload OK: " + res.rowCount + " rows");
-        toast({ title: "File uploaded successfully", description: `Found ${res.rowCount} rows.` });
+        setUploadStatus(prev => ({
+          ...prev, stage: "done", rowCount: res.rowCount,
+          message: `${res.rowCount.toLocaleString()} rows, ${res.headers.length} columns`
+        }));
+        toast({ title: "File uploaded successfully", description: `${res.rowCount.toLocaleString()} rows found across ${res.headers.length} columns.` });
       } catch (err: any) {
-        setDebugStatus("Upload ERROR: " + err.message);
-        toast({ variant: "destructive", title: "Upload failed", description: err.message });
+        stopTimer();
+        let errMsg = err.message || "Upload failed";
+        if (errMsg.includes("Failed to fetch") || errMsg.includes("NetworkError")) {
+          errMsg = "Network error. Check your connection and try again.";
+        } else if (errMsg.includes("timeout") || errMsg.includes("Timeout")) {
+          errMsg = "Request timed out. The file may be too large for the server.";
+        }
+        setUploadStatus(prev => ({ ...prev, stage: "error", error: errMsg }));
+        toast({ variant: "destructive", title: "Upload failed", description: errMsg });
       }
     };
     reader.readAsText(file);
-  }, [uploadData, setFileId, setHeaders, setMapping, toast]);
+  }, [uploadData, setFileId, setHeaders, setMapping, toast, startTimer, stopTimer]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     e.preventDefault();
     e.stopPropagation();
-    setDebugStatus("onChange fired");
     const file = e.target.files?.[0];
-    if (!file) { setDebugStatus("onChange: no file selected"); return; }
-    setDebugStatus("onChange: got file " + file.name);
+    if (!file) return;
     processFile(file);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
@@ -98,14 +175,14 @@ export function SetupPanel({
   const handleUploadClick = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    setDebugStatus("Upload button clicked");
+    if (isProcessing) return;
     fileInputRef.current?.click();
   };
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    setIsDragging(true);
+    if (!isProcessing) setIsDragging(true);
   };
 
   const handleDragLeave = (e: React.DragEvent) => {
@@ -118,15 +195,14 @@ export function SetupPanel({
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
-    setDebugStatus("Drop handler fired");
+    if (isProcessing) return;
     const file = e.dataTransfer.files?.[0];
-    if (!file) { setDebugStatus("Drop: no file in dataTransfer"); return; }
+    if (!file) return;
     const ext = file.name.toLowerCase().split(".").pop();
     if (ext !== "csv" && ext !== "txt") {
       toast({ variant: "destructive", title: "Invalid file type", description: "Please drop a .csv or .txt file." });
       return;
     }
-    setDebugStatus("Drop: processing " + file.name);
     processFile(file);
   };
 
@@ -146,7 +222,6 @@ export function SetupPanel({
       <ScrollArea className="flex-1 px-6 py-4">
         <div className="space-y-8 pb-8">
           
-          {/* Section 1: Data Import */}
           <div className="space-y-4">
             <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
               <Database className="w-4 h-4" /> Data Import
@@ -158,30 +233,80 @@ export function SetupPanel({
               ref={fileInputRef}
               className="hidden"
               onChange={handleFileUpload}
+              data-testid="file-input"
             />
             
             <div
               role="button"
               tabIndex={0}
               data-testid="upload-drop-zone"
-              className={`w-full h-24 border-dashed border-2 rounded-md flex items-center justify-center cursor-pointer transition-all ${isDragging ? "border-primary bg-primary/10" : "border-border hover:border-primary hover:bg-primary/5"} ${uploadData.isPending ? "opacity-50 pointer-events-none" : ""}`}
+              className={`w-full border-dashed border-2 rounded-lg flex flex-col items-center justify-center cursor-pointer transition-all ${
+                isProcessing
+                  ? "border-primary/50 bg-primary/5 pointer-events-none min-h-[7rem]"
+                  : isDragging
+                    ? "border-primary bg-primary/10 min-h-[6rem]"
+                    : "border-border hover:border-primary hover:bg-primary/5 min-h-[6rem]"
+              }`}
               onClick={handleUploadClick}
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
             >
-              <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                <UploadCloud className="w-8 h-8" />
-                <span className="text-sm">{uploadData.isPending ? "Uploading..." : "Click or drag CSV/TXT (comma-delimited) to upload"}</span>
+              {isProcessing ? (
+                <div className="flex flex-col items-center gap-2 py-3 px-4 w-full">
+                  <Loader2 className="w-6 h-6 text-primary animate-spin" />
+                  <span className="text-sm font-medium text-primary" data-testid="upload-stage-label">
+                    {STAGE_LABELS[uploadStatus.stage]}
+                  </span>
+                  <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1">
+                      <FileText className="w-3 h-3" />
+                      {uploadStatus.fileName}
+                    </span>
+                    <span>{formatBytes(uploadStatus.fileSize)}</span>
+                    <span className="flex items-center gap-1" data-testid="upload-elapsed">
+                      <Clock className="w-3 h-3" />
+                      {uploadStatus.elapsed}s
+                    </span>
+                  </div>
+                  {uploadStatus.elapsed >= 10 && (
+                    <span className="text-xs text-muted-foreground/70 italic mt-1">
+                      Large file processing may take time. Still working...
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-2 text-muted-foreground py-3">
+                  <UploadCloud className="w-8 h-8" />
+                  <span className="text-sm">Click or drag CSV/TXT (comma-delimited) to upload</span>
+                </div>
+              )}
+            </div>
+
+            {uploadStatus.stage === "done" && (
+              <div className="flex items-center gap-2 text-sm text-green-400 bg-green-400/10 p-3 rounded-lg border border-green-400/20" data-testid="upload-done-banner">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <div>
+                  <span className="font-medium">{uploadStatus.fileName}</span>
+                  <span className="text-green-400/70 ml-1">
+                    ({uploadStatus.message}) in {uploadStatus.elapsed}s
+                  </span>
+                </div>
               </div>
-            </div>
-            
-            <div data-testid="debug-react-status" className="text-xs font-mono p-2 bg-yellow-100 text-yellow-900 rounded border border-yellow-300">
-              DEBUG: {debugStatus}
-            </div>
-            
-            {fileId && (
-              <div className="flex items-center gap-2 text-sm text-success bg-success/10 p-3 rounded-lg border border-success/20">
+            )}
+
+            {uploadStatus.stage === "error" && (
+              <div className="flex items-start gap-2 text-sm text-destructive bg-destructive/10 p-3 rounded-lg border border-destructive/20" data-testid="upload-error-banner">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-medium">Upload failed</span>
+                  {uploadStatus.error && <p className="text-xs mt-1 opacity-80">{uploadStatus.error}</p>}
+                </div>
+              </div>
+            )}
+
+            {fileId && uploadStatus.stage !== "done" && (
+              <div className="flex items-center gap-2 text-sm text-green-400 bg-green-400/10 p-3 rounded-lg border border-green-400/20">
                 <CheckCircle2 className="w-4 h-4" /> Data loaded and ready
               </div>
             )}
@@ -189,7 +314,6 @@ export function SetupPanel({
 
           <Separator className="bg-border/50" />
 
-          {/* Section 2: Mapping */}
           <div className="space-y-4">
             <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
               <Settings2 className="w-4 h-4" /> Column Mapping
@@ -203,6 +327,7 @@ export function SetupPanel({
                   onChange={(e) => setSymbol(e.target.value)} 
                   placeholder="e.g. SPY" 
                   className="bg-background"
+                  data-testid="input-symbol"
                 />
               </div>
 
@@ -214,7 +339,7 @@ export function SetupPanel({
                       value={mapping[field.key] || ""} 
                       onValueChange={(val) => setMapping(prev => ({ ...prev, [field.key]: val }))}
                     >
-                      <SelectTrigger className="bg-background">
+                      <SelectTrigger className="bg-background" data-testid={`select-${field.key}`}>
                         <SelectValue placeholder="Select column..." />
                       </SelectTrigger>
                       <SelectContent>
@@ -236,7 +361,6 @@ export function SetupPanel({
 
           <Separator className="bg-border/50" />
 
-          {/* Section 3: Strategy Setup (Long Straddle) */}
           <div className="space-y-4">
             <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
               <Activity className="w-4 h-4" /> Long Straddle Rules
@@ -250,6 +374,7 @@ export function SetupPanel({
                   value={config.targetDte} 
                   onChange={(e) => handleConfigChange("targetDte", Number(e.target.value))} 
                   className="bg-background"
+                  data-testid="input-target-dte"
                 />
               </div>
               <div className="space-y-2">
@@ -259,6 +384,7 @@ export function SetupPanel({
                   value={config.dteTolerance} 
                   onChange={(e) => handleConfigChange("dteTolerance", Number(e.target.value))} 
                   className="bg-background"
+                  data-testid="input-dte-tolerance"
                 />
               </div>
               <div className="space-y-2">
@@ -267,7 +393,7 @@ export function SetupPanel({
                   value={config.exitMode} 
                   onValueChange={(val) => handleConfigChange("exitMode", val)}
                 >
-                  <SelectTrigger className="bg-background text-xs">
+                  <SelectTrigger className="bg-background text-xs" data-testid="select-exit-mode">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -285,6 +411,7 @@ export function SetupPanel({
                   value={config.exitValue} 
                   onChange={(e) => handleConfigChange("exitValue", Number(e.target.value))} 
                   className="bg-background"
+                  data-testid="input-exit-value"
                 />
               </div>
             </div>
@@ -299,6 +426,7 @@ export function SetupPanel({
           size="lg"
           onClick={onRunBacktest}
           disabled={!fileId || !isReady || isBacktesting}
+          data-testid="button-run-backtest"
         >
           {isBacktesting ? "Running..." : "Run Backtest"}
           <Play className="w-4 h-4 ml-2 fill-current" />
